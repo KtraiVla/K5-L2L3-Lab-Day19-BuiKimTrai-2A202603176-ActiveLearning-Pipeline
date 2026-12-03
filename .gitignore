@@ -11,3 +11,8 @@ results/*/model.pt
 *.pt
 !models/final.pt
 *_results.zip
+# Ban XML xuat tho du phong; nhan chinh thuc duoc luu trong labels/.
+/test.xml
+/round0.xml
+/round1.xml
+/round2.xml

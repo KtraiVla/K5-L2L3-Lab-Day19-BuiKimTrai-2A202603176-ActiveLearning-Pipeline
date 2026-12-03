@@ -1,6 +1,6 @@
 # Báo cáo Day 19 · Active learning
 
-Giữ các đề mục và điền nội dung vào từng chỗ trống. Nếu chưa có dữ liệu, điền `N/A` và lý do. Giữ thông tin cá nhân ngoài báo cáo.
+Báo cáo sử dụng nhãn và kết quả đã lưu của baseline, round0, round1 và round2. Các lỗi nhãn nhận diện khi rà soát sau huấn luyện được ghi ở mục 5 để làm rõ giới hạn của phép đo.
 
 ## 1. Dữ liệu
 
@@ -23,6 +23,8 @@ Giữ các đề mục và điền nội dung vào từng chỗ trống. Nếu c
 
 **AP50** đo chất lượng phát hiện của từng lớp ở ngưỡng [IoU](docs/GUIDELINE.md#2-cách-vẽ-box) 0,50. **mAP50** là trung bình AP50 của các lớp có nhãn trong bộ test. Dấu `–` nghĩa là chỉ số chưa xác định, chẳng hạn AP50 của một lớp không có nhãn test.
 
+Precision, Recall, F1 và các số TP/FP/FN được tính ở ngưỡng confidence 0,25. AP50 sử dụng cả dự đoán confidence thấp hơn ngưỡng đó, nên `AP50 truck = 0,083` ở round2 vẫn có thể đi cùng `TP = 0` ở ngưỡng 0,25. CSV và preview chỉ hiển thị dự đoán confidence từ 0,25; không dùng riêng hai tệp này để tính lại toàn bộ AP50.
+
 ## 3. Từng vòng active learning
 
 | Vòng | Số ảnh đã duyệt / số ảnh được chọn | Số box giữ / chỉnh / đổi lớp / thêm / xóa | ID ảnh bất định tiêu biểu và vì sao model phân vân |
@@ -33,13 +35,13 @@ Giữ các đề mục và điền nội dung vào từng chỗ trống. Nếu c
 ## 4. Phân tích
 
 - **So sánh model sau train với baseline COCO**:
-  - `baseline` (0 ảnh train, trọng số COCO) đạt **mAP50 = 0,574** (`AP50 car = 0,855`, `AP50 truck = 0,240`, `AP50 pedestrian = 0,628`), nhưng lớp `truck` có tới **12 FP** do COCO gán `truck` cho nhiều xe pickup cỡ chuẩn vốn phải là `car` theo guideline lab.
-  - Ở `round0` (20 ảnh, 45 box), `Precision` chung tăng (`0,776 → 0,823`) và `AP50 car` tăng nhẹ (`0,855 → 0,858`, FN `car` giảm từ 16 xuống 8), nhưng do chỉ có 2 box `truck` và 6 box `pedestrian`, `AP50 truck` tụt xuống `0,000` (`TP = 0, FN = 6`) và `AP50 pedestrian` giảm xuống `0,514`, khiến **mAP50 giảm còn 0,458**.
+  - `baseline` (0 ảnh train, trọng số COCO) đạt **mAP50 = 0,574** (`AP50 car = 0,855`, `AP50 truck = 0,240`, `AP50 pedestrian = 0,628`), với **12 FP** ở lớp `truck` theo bộ test đã chốt. Không thể quy toàn bộ 12 FP cho khác biệt quy ước về pickup: tại `d19_253.jpg`, baseline dự đoán xe tải Penske là `truck` với `conf = 0,7623`, phù hợp với vật trong ảnh, nhưng nhãn test đang ghi `pedestrian`. Vì vậy, một phần lỗi đo được còn chịu ảnh hưởng của sai nhãn test; khác biệt quy ước COCO/lab và sai dự đoán thực sự cần được xét theo từng ảnh.
+  - Ở `round0` (20 ảnh, 45 box), `Precision` chung tăng (`0,776 → 0,823`) và `AP50 car` tăng nhẹ (`0,855 → 0,858`, FN `car` giảm từ 16 xuống 8), nhưng `AP50 truck` tụt xuống `0,000` (`TP = 0, FN = 6`) và `AP50 pedestrian` giảm xuống `0,514`, khiến **mAP50 giảm còn 0,458**. Tập nhãn vòng này chỉ ghi nhận 2 box `truck` và 6 box `pedestrian`; số mẫu ít và các lỗi nhãn nêu ở mục 5 là những nguyên nhân có thể góp phần vào sự suy giảm, chưa được tách riêng bằng thí nghiệm đối chứng.
   - Ở `round1` (35 ảnh, 121 box sau khi thêm 76 box từ 15 ảnh giàu vật thể), model đạt kết quả cao nhất: **mAP50 = 0,584** (vượt baseline `+0,010`), **F1 = 0,804** (`P = 0,804`, `R = 0,804`). Cả ba lớp đều vượt nhẹ baseline: `car = 0,865`, `truck = 0,250` (`TP = 1, FP = 0`), `pedestrian = 0,636`.
   - Ở `round2` (50 ảnh, 156 box), `AP50 car` tiếp tục tăng lên **0,892**, nhưng `truck` giảm về **0,083** (`TP = 0, FN = 6`) và `pedestrian` về **0,557**, làm **mAP50 giảm xuống 0,511**.
 - **Lớp nào cải thiện nhiều nhất, lớp nào kém nhất và vì sao?**:
-  - **Cải thiện nhiều nhất:** `car` (`0,855 → 0,858 → 0,865 → 0,892`, tăng `+0,037` so với baseline; FN giảm một nửa từ `16` còn `8`). Nguyên nhân là `car` chiếm tỷ lệ áp đảo (**136 / 156 box**, tương đương 87,2% tổng box qua 3 vòng: 37 ở `round0`, 69 ở `round1`, 30 ở `round2`), đủ đa dạng góc nhìn và kích thước để model thích nghi tốt khi chỉ train đầu phát hiện (`freeze=23`).
-  - **Kém nhất:** `truck` (`0,240 → 0,000 → 0,250 → 0,083`, `round2` có `TP = 0, FN = 6`). Toàn bộ 50 ảnh train chỉ có đúng **5 box `truck`** (2 ở `round0`, 3 ở `round1`, **0 ở `round2`**), trong đó 4/5 box (`d19_047.jpg`, `d19_228.jpg`, `d19_229.jpg`, `d19_276.jpg`) thực chất là cùng một chiếc xe tải trắng ở xa trong đoạn ghi `R07`. Khi vòng 2 bổ sung thêm 30 `car` nhưng 0 `truck`, sự mất cân bằng lớp khiến đầu phân loại thiên hẳn về dự đoán `car` ngay cả với các xe tải thùng trong test.
+  - **Cải thiện nhiều nhất:** `car` (`0,855 → 0,858 → 0,865 → 0,892`, tăng `+0,037` so với baseline; FN giảm một nửa từ `16` còn `8`). Trong các tệp nhãn đã lưu, `car` chiếm **136 / 156 box**, tương đương 87,2% tổng box qua 3 vòng: 37 ở `round0`, 69 ở `round1`, 30 ở `round2`. Số mẫu lớn hơn và sự đa dạng tình huống là giả thuyết giải thích khả năng thích nghi khi train đầu phát hiện (`freeze=23`); một lượt chạy chưa đủ để khẳng định quan hệ nhân quả.
+  - **Kém nhất:** `truck` (`0,240 → 0,000 → 0,250 → 0,083`, `round2` có `TP = 0, FN = 6`). Các tệp nhãn của 50 ảnh train chỉ ghi nhận **5 box `truck`** (2 ở `round0`, 3 ở `round1`, **0 ở `round2`**), trong đó 4/5 box (`d19_047.jpg`, `d19_228.jpg`, `d19_229.jpg`, `d19_276.jpg`) là cùng một chiếc xe tải trắng ở xa trong đoạn ghi `R07`. Đây là số lượng theo nhãn hiện tại, không phải tổng số xe tải thực tế trong ảnh: xe tải ở `d19_234.jpg` và `d19_249.jpg` bị gán nhầm thành `car`. Tôi giả thuyết rằng mẫu `truck` ít, kém đa dạng và lỗi nhãn train cùng góp phần làm model nhầm xe tải thành `car`; chưa có thí nghiệm để xác định riêng ảnh hưởng của từng yếu tố.
 - **Lỗi theo ID ảnh** (đối chiếu `results/round2/test_predictions.csv`, `results/round2/preview.jpg` và `labels/test.xml` ở vòng cuối `round2`, tổng `FN = 23`, `FP = 22`):
   - **Ví dụ bỏ sót (FN):** Trong `d19_145.jpg`, model bỏ sót chiếc xe con trắng ở xa phía bên trái (`[164, 154, 185, 170]`, kích thước `21 × 16` px, không có dự đoán nào đạt `conf >= 0,25`); tương tự trong `d19_266.jpg`, model bỏ sót hai người đi bộ cạnh cốp xe tối màu (`[280, 145, 302, 189]` đang cúi người và `[313, 135, 322, 161]` bị che khuất một phần). Ngoài ra toàn bộ 6 `truck` trong test đều bị bỏ sót ở lớp `truck` (như `d19_070.jpg` `[327, 116, 480, 192]` và `d19_272.jpg` `[149, 115, 222, 189]` bị model dự đoán nhầm nhãn thành `car` với `conf = 0,68` và `0,66`). *Giả thuyết:* vật thể nhỏ sát ngưỡng 16 px bị mất chi tiết khi thu phóng, người ở tư thế cúi/bị che ít gặp trong 15 box `pedestrian` train, và mất cân bằng lớp làm xe tải bị gán sang `car`.
   - **Ví dụ nhận nhầm (FP):** Trong `d19_253.jpg`, model dự đoán `pedestrian` (`conf = 0,49`) tại `[440.7, 122.8, 464.9, 182.3]` cho một **người đang ngồi đạp xe đạp** ở mép phải ảnh (theo guideline phải bỏ qua); trong `d19_184.jpg`, model dự đoán `car` (`conf = 0,33`) tại `[1.0, 130.0, 25.0, 173.0]` cho **góc đuôi xe buýt trắng** bị cắt ở mép trái ảnh. *Giả thuyết:* dáng phần thân trên của người đi xe đạp rất giống người đi bộ trong khi tập train thiếu mẫu âm tương tự, còn phần đuôi xe buýt bị cắt hẹp dễ bị nhận nhầm là thân xe con/van.
@@ -50,7 +52,21 @@ Giữ các đề mục và điền nội dung vào từng chỗ trống. Nếu c
 ## 5. Giới hạn
 
 - **Bộ test 30 ảnh từ ba đoạn ghi giới hạn cách tôi diễn giải kết quả như thế nào?**:
-  - Bộ test chỉ lấy từ 3 đoạn ghi (`R04`, `R05`, `R06`) với quy mô nhỏ nên các lớp thiểu số có mẫu rất ít (`truck` = 6 box, `pedestrian` = 14 box). Chỉ cần 1–2 dự đoán hoặc 1–2 box nhãn thay đổi là `AP50` của lớp đó biến động rất lớn. Ngoài ra khi đối chiếu lại bộ test đã chốt, một vài nhãn còn hạn chế (ví dụ trong `d19_253.jpg` xe tải Penske bị gán nhầm nhãn `pedestrian`, và trong `d19_280.jpg` box của chiếc SUV sát mép trái chưa ôm trọn phần nhìn thấy), khiến kết quả vòng 2 bị tính thêm FP/FN không hoàn toàn phản ánh đúng lỗi dự đoán. Đồng thời `mAP50` lấy trung bình cộng đều 3 lớp nên khi `truck` (chỉ 6 GT) tụt xuống `0,083`, `mAP50` chung giảm mạnh dù `car` (82 GT) cải thiện ổn định.
+  - Bộ test chỉ lấy từ 3 đoạn ghi (`R04`, `R05`, `R06`) với quy mô nhỏ nên các lớp thiểu số có mẫu rất ít (`truck` = 6 box, `pedestrian` = 14 box theo nhãn đã chốt). Chỉ một vài dự đoán khác nhau cũng có thể làm AP50 biến động đáng kể. Các ảnh cùng đoạn ghi còn có tương quan về bối cảnh, nên kết quả chưa đại diện cho mọi tuyến đường, thời tiết hoặc góc nhìn.
+  - Một số nhãn test có lỗi lớp hoặc box chưa sát, gây FP/FN không hoàn toàn phản ánh sai dự đoán thực sự. Các trường hợp nhận diện khi rà soát sau huấn luyện được liệt kê dưới đây. Giữ nguyên `labels/test.xml` và `labels/test.sha256` đã chốt trước khi đo để bảo toàn phép so sánh; không điều chỉnh nhãn test hay số liệu sau khi xem kết quả.
+
+| Tập nhãn | ID ảnh | Tọa độ box `[x1, y1, x2, y2]` | Hạn chế quan sát được |
+|---|---|---|---|
+| test | `d19_042.jpg` | `[385, 135, 394, 165]` | Box bao người bên phải đường nhưng nhãn đang là `car`. |
+| test | `d19_253.jpg` | `[103, 128, 141, 169]` | Box bao xe tải Penske nhưng nhãn đang là `pedestrian`. |
+| test | `d19_280.jpg` | `[46, 152, 65, 211]` | Box chỉ bao một phần chiếc SUV sát mép trái, chưa ôm đủ phần nhìn thấy. |
+| round0 | `d19_116.jpg` | `[342, 142, 351, 166]` | Box bao người nhưng nhãn đang là `car`. |
+| round0 | `d19_156.jpg` | `[235, 142, 255, 158]` | Box bao xe con phía trước nhưng nhãn đang là `pedestrian`. |
+| round0 | `d19_234.jpg` | `[212, 117, 245, 155]` | Xe tải thùng đang được gán nhãn `car`. |
+| round0 | `d19_249.jpg` | `[300, 93, 366, 179]` | Xe tải giao hàng có thùng đang được gán nhãn `car`. |
+
+- **Ảnh hưởng của chất lượng nhãn train:** Các nhãn round0 ở bảng trên đã được dùng trong cả ba lượt train tích lũy. Bản nộp giữ nguyên chúng để khớp mã băm nhãn train và model của những lượt đã chạy. Nếu sửa nhãn train, cần chạy lại từ round0, nhận danh sách và pre-label mới cho các vòng sau rồi lặp lại quy trình; không thể chỉ sửa XML và giữ nguyên kết quả cũ.
+- **Giới hạn diễn giải active learning:** `round1` cao hơn baseline khoảng 0,010 mAP50, trong khi `round2` thấp hơn baseline khoảng 0,063 dù `AP50 car` tiếp tục tăng. mAP50 lấy trung bình đều ba lớp nên biến động của `truck` tác động lớn đến chỉ số chung. Chưa có nhánh chọn ngẫu nhiên với cùng ngân sách gán nhãn và chưa chạy nhiều seed để ước lượng biến động; vì vậy không kết luận active learning luôn tốt hơn chọn ngẫu nhiên hoặc thêm ảnh luôn làm model tốt hơn.
 - **Tôi dừng ở vòng nào, vì sao và sẽ làm gì nếu có thêm hai giờ?**:
   - Tôi dừng ở **`round2`** (tổng 50 ảnh train) vì đã hoàn thành đầy đủ hai vòng active learning chính của bài lab (`round3` là tự chọn), đã xuất bảng tổng hợp `results/summary.md` và lưu `models/final.pt` từ kết quả `round2`, giữ nguyên `selections/round3.txt` và `prelabels/round3.xml` kèm trong repo.
-  - Nếu có thêm hai giờ, tôi sẽ: (1) rà soát lại các ảnh có xe tải và người đi bộ trong pool để bổ sung chọn mẫu có chủ đích cho hai lớp thiểu số (vì uncertainty sampling ở vòng 2 không chọn được thêm `truck` nào), (2) hoàn thành tiếp `round3` trên 15 ảnh ở `selections/round3.txt` kết hợp thêm các frame có `truck` khác đoạn `R07`, và (3) tạo một tập validation tách riêng theo `recording` (không đụng bộ test) để theo dõi hiện tượng lệch lớp và thử nghiệm điều chỉnh trọng số mất cân bằng lớp hoặc tỷ lệ augmentation.
+  - Nếu có thêm hai giờ, ưu tiên rà soát và sửa nhãn train rồi chạy lại các vòng bị ảnh hưởng theo đúng chuỗi phụ thuộc. Nếu tiếp tục round3 trong quy trình lab, dùng nguyên 15 ảnh ở `selections/round3.txt` cùng pre-label tương ứng, không tự ghép thêm ảnh vào danh sách model chọn. Việc bổ sung mẫu `truck` từ các đoạn khác hoặc chọn mẫu cân bằng lớp sẽ là thí nghiệm riêng sau lab, có một nhánh chọn ngẫu nhiên với cùng ngân sách để đối chiếu. Một tập validation riêng tách theo `recording` trong pool có thể dùng để thử cấu hình; bộ test đã chốt không dùng để chọn cấu hình.
